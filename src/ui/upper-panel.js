@@ -18,7 +18,7 @@ export function renderUpperPanel() {
   function prizeLabel(c) {
     if (c.tier === 'jackpot')  return '200';
     if (c.tier === 'jackpot2') return '100';
-    if (c.tier === 'krisKras') return '20';
+    if (c.tier === 'krisKras') return '?';
     if (c.tier === 'high')     return '50 / 10';
     if (c.tier === 'mid')      return '20 / 5';
     return '8 / 0-4';

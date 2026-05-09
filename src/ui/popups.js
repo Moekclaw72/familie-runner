@@ -56,6 +56,20 @@ export function showPrizeToast(title, symbols, amount) {
   window.setTimeout(closePopup, 1200);
 }
 
+export function showMysteryPopup(symbols, amount, onClose) {
+  fireConfetti();
+  showPopup(`
+    <div class="popup-card mystery-card">
+      <p class="popup-kicker">MYSTERIE PRIJS!</p>
+      <h2>3x ${symbols[0].name}</h2>
+      ${imageStrip(symbols)}
+      <div class="jackpot-value led-display mystery-reveal">${String(amount).padStart(3, '0')}</div>
+      <button class="popup-button primary" data-popup-action="ok" type="button">NAAR WINBANK</button>
+    </div>
+  `);
+  document.querySelector('[data-popup-action="ok"]')?.addEventListener('click', onClose);
+}
+
 export function showBesBonus(onDone) {
   showPopup(`
     <div class="popup-card bonus-card small-card">

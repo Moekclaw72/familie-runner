@@ -16,6 +16,7 @@ import {
   showBonusPopup,
   showIntro,
   showJackpotPopup,
+  showMysteryPopup,
   showPrizeToast,
 } from './ui/popups.js';
 
@@ -62,6 +63,7 @@ function renderDebugPanel() {
       <strong>DEBUG</strong>
       <button data-debug="stich" type="button">Force 3x Stich (200)</button>
       <button data-debug="bella" type="button">Force 3x Bella (100)</button>
+      <button data-debug="mystery" type="button">Force Mysterie (Moek)</button>
       <button data-debug="high" type="button">Force High win</button>
       <button data-debug="bes" type="button">Force Bes op rol 1 (0/4)</button>
       <button data-debug="club" type="button">+100 Winbank</button>
@@ -220,6 +222,21 @@ function finishSpin(symbols, feature) {
     return;
   }
 
+  if (win.kind === 'mystery') {
+    sounds.jackpot();
+    addClub(win.amount);
+    setMessage(`MYSTERIE PRIJS! +${win.amount} naar Winbank`);
+    updateEverything();
+    document.getElementById('cabinet')?.classList.add('jackpot-shake');
+    window.setTimeout(() => document.getElementById('cabinet')?.classList.remove('jackpot-shake'), 1200);
+    showMysteryPopup(win.symbols, win.amount, () => {
+      closePopup();
+      setMessage('Mysterie prijs verzameld in Winbank');
+      updateEverything();
+    });
+    return;
+  }
+
   // Regular win: direct to winbank, show brief toast
   const before = state.club;
   addClub(win.amount);
@@ -269,6 +286,11 @@ function handleDebug(action) {
     const s = { type: 'character', ...getCharacter('bella') };
     setState('forcedResult', [s, s, s]);
     setMessage('Debug: 3x Bella (100)');
+  }
+  if (action === 'mystery') {
+    const s = { type: 'character', ...getCharacter('moek') };
+    setState('forcedResult', [s, s, s]);
+    setMessage('Debug: 3x Moek (mysterie prijs)');
   }
   if (action === 'high') {
     const s = { type: 'character', ...getCharactersByTier('high')[0] };

@@ -42,6 +42,8 @@ function countById(symbols) {
   }, {});
 }
 
+const MYSTERY_AMOUNTS = [10, 15, 20, 25, 30, 40, 50, 60, 80];
+
 export function evaluateBaseWin(symbols) {
   if (!symbols || symbols.length !== 3) return null;
 
@@ -51,6 +53,11 @@ export function evaluateBaseWin(symbols) {
 
   if (sameCharacter(symbols) && symbols[0].tier === 'jackpot2') {
     return { kind: 'jackpot2', title: '3x BELLA! 2e JACKPOT!', amount: 100, symbol: symbols[0], symbols };
+  }
+
+  if (sameCharacter(symbols) && symbols[0].tier === 'krisKras') {
+    const amount = MYSTERY_AMOUNTS[Math.floor(Math.random() * MYSTERY_AMOUNTS.length)];
+    return { kind: 'mystery', title: 'MYSTERIE PRIJS!', amount, symbol: symbols[0], symbols };
   }
 
   if (sameCharacter(symbols)) {
