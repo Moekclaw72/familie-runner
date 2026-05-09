@@ -6,7 +6,16 @@ import { buildSpinResult, spinReels } from './game/reels.js';
 import { evaluateSpin, holdMaskForWin } from './game/engine.js';
 import { FEATURE_COST, canStartFeature } from './game/feature.js';
 import { renderUpperPanel, pulseFeatureLights, setClubRingActive } from './ui/upper-panel.js';
-import { renderReelsPanel, setAllHolds, setReelSpinning, setWinLine, updateReel } from './ui/reels-ui.js';
+import {
+  renderReelsPanel,
+  setAllHolds,
+  setReelSpinning,
+  setWinLine,
+  setKrisKrasWin,
+  tickReel,
+  updateReel,
+  getReelGrid,
+} from './ui/reels-ui.js';
 import { renderControls, setControlState, updateStatus } from './ui/controls.js';
 import { animateMeter, updateMeter } from './ui/meters.js';
 import {
@@ -100,6 +109,7 @@ function bindEvents() {
 function handleAction(action) {
   if (action === 'start') startBaseSpin();
   if (action === 'feature') startFeatureSpin();
+  if (action === 'annuleer-hold') annuleerHold();
   if (action === 'mute') {
     const next = !isMuted();
     setMuted(next);
@@ -128,6 +138,13 @@ function startFeatureSpin() {
   beginSpin({ feature: true, holds: [false, false, false] });
 }
 
+function annuleerHold() {
+  if (state.mode !== 'idle') return;
+  if (!state.holds.some(Boolean)) return;
+  patchState({ holds: [false, false, false] });
+  updateEverything();
+}
+
 function beginSpin({ feature, holds }) {
   closePopup();
   cancelSpin?.();
@@ -147,6 +164,7 @@ function beginSpin({ feature, holds }) {
   setClubRingActive(feature);
   document.getElementById('cabinet')?.classList.toggle('feature-mode', feature);
   setWinLine(null);
+  setKrisKrasWin(null);
   setAllHolds(state.holds, true);
   [0, 1, 2].forEach((index) => setReelSpinning(index, true));
 
@@ -155,20 +173,22 @@ function beginSpin({ feature, holds }) {
     current: state.reels,
     holds: feature ? [false, false, false] : holds,
     onTick: (index, symbol, held) => {
-      updateReel(index, symbol);
+      tickReel(index, symbol);
       if (!held) sounds.reelTick();
     },
-    onStop: (index, symbol) => {
-      updateReel(index, symbol);
+    onStop: (index, slot) => {
+      updateReel(index, slot);
       setReelSpinning(index, false);
       sounds.reelStop();
     },
-    onDone: (symbols) => finishSpin(symbols, feature),
+    onDone: (slots) => finishSpin(slots, feature),
   });
 }
 
-function finishSpin(symbols, feature) {
-  const win = evaluateSpin(symbols, { feature });
+function finishSpin(slots, feature) {
+  const symbols = slots.map((s) => s.mid);
+  const grid = getReelGrid();
+  const win = evaluateSpin(symbols, grid, { feature });
   const stats = {
     ...state.stats,
     spins: state.stats.spins + 1,
@@ -187,6 +207,7 @@ function finishSpin(symbols, feature) {
 
   if (!win) {
     setWinLine('miss');
+    setKrisKrasWin(null);
     sounds.lose();
     setMessage(feature ? 'Geen bonus' : 'Geen prijs');
     updateEverything();
@@ -195,7 +216,10 @@ function finishSpin(symbols, feature) {
     return;
   }
 
-  setWinLine('hit');
+  // Route win-line visual
+  const isKrisKras = win.winLine === 'kk1' || win.winLine === 'kk2';
+  setWinLine(isKrisKras ? null : 'hit');
+  setKrisKrasWin(isKrisKras ? win.winLine : null);
 
   if (feature) {
     addClub(win.amount);
@@ -241,7 +265,8 @@ function finishSpin(symbols, feature) {
   const before = state.club;
   addClub(win.amount);
   sounds.win();
-  setMessage(`${win.title}: +${win.amount} naar Winbank`);
+  const lineLabel = isKrisKras ? ' (kris-kras)' : '';
+  setMessage(`${win.title}${lineLabel}: +${win.amount} naar Winbank`);
   updateEverything();
   animateMeter('clubMeterDisplay', before, state.club);
   showPrizeToast(win.title, win.symbols, win.amount);
@@ -309,8 +334,13 @@ function handleDebug(action) {
   }
   if (action === 'reset') {
     resetState();
-    patchState({ reels: [randomSymbol(), randomSymbol(), randomSymbol()], mode: 'idle', debug: true });
-    [0, 1, 2].forEach((index) => updateReel(index, state.reels[index]));
+    const freshSlots = [0, 1, 2].map(() => ({
+      mid: randomSymbol(),
+      top: randomSymbol(),
+      bot: randomSymbol(),
+    }));
+    patchState({ reels: freshSlots.map((s) => s.mid), mode: 'idle', debug: true });
+    [0, 1, 2].forEach((index) => updateReel(index, freshSlots[index]));
     closePopup();
     setMessage('Debug: reset klaar');
   }

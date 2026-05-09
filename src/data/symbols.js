@@ -44,8 +44,9 @@ function countById(symbols) {
 
 const MYSTERY_AMOUNTS = [10, 15, 20, 25, 30, 40, 50, 60, 80];
 
-export function evaluateBaseWin(symbols) {
-  if (!symbols || symbols.length !== 3) return null;
+// Evaluate a single line of 3 symbols — shared by mid and kris-kras checks
+function evaluateLine(symbols) {
+  if (!symbols || symbols.length !== 3 || symbols.some((s) => !s)) return null;
 
   if (sameCharacter(symbols) && symbols[0].tier === 'jackpot') {
     return { kind: 'jackpot', title: '3x STICH! JACKPOT!', amount: 200, symbol: symbols[0], symbols };
@@ -73,6 +74,29 @@ export function evaluateBaseWin(symbols) {
     if (tier.twoOfKind) {
       return { kind: 'two', title: `2x ${symbol.name}`, amount: tier.twoOfKind, symbol, symbols };
     }
+  }
+
+  return null;
+}
+
+// grid = [{top, mid, bot}, ...] for each reel
+export function evaluateBaseWin(symbols, grid) {
+  if (!symbols || symbols.length !== 3) return null;
+
+  // Main horizontal payline
+  const midWin = evaluateLine(symbols);
+  if (midWin) return { ...midWin, winLine: 'mid' };
+
+  if (grid) {
+    // Kris-kras diagonal 1: top[0] → mid[1] → bot[2]
+    const diag1 = [grid[0].top, grid[1].mid, grid[2].bot];
+    const win1 = evaluateLine(diag1);
+    if (win1) return { ...win1, winLine: 'kk1' };
+
+    // Kris-kras diagonal 2: bot[0] → mid[1] → top[2]
+    const diag2 = [grid[0].bot, grid[1].mid, grid[2].top];
+    const win2 = evaluateLine(diag2);
+    if (win2) return { ...win2, winLine: 'kk2' };
   }
 
   return null;

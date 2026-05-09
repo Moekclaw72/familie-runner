@@ -34,4 +34,6 @@ export function setControlState(state) {
   document.querySelector('[data-action="feature"]')?.toggleAttribute('disabled', isSpinning || state.club < 4);
   const mute = document.querySelector('[data-action="mute"]');
   if (mute) mute.classList.toggle('active', state.muted);
+  const annuleer = document.getElementById('annuleerHoldBtn');
+  if (annuleer) annuleer.disabled = isSpinning || !state.holds.some(Boolean);
 }

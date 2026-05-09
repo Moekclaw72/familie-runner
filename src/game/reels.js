@@ -3,10 +3,12 @@ import { randomSymbol } from '../data/symbols.js';
 const STOP_DELAYS = [850, 1250, 1700];
 
 export function buildSpinResult({ current = [null, null, null], holds = [false, false, false], forced = null } = {}) {
-  const forcedSymbols = forced ? forced.map((symbol) => ({ ...symbol })) : null;
+  const forcedMids = forced ? forced.map((symbol) => ({ ...symbol })) : null;
   return [0, 1, 2].map((index) => {
-    if (holds[index] && current[index]) return current[index];
-    return forcedSymbols?.[index] || randomSymbol();
+    const mid = holds[index] && current[index]
+      ? current[index]
+      : (forcedMids?.[index] || randomSymbol());
+    return { mid, top: randomSymbol(), bot: randomSymbol() };
   });
 }
 
@@ -25,7 +27,7 @@ export function spinReels({ result, current, holds, onTick, onStop, onDone }) {
     timers.push(window.setTimeout(() => {
       window.clearInterval(tickers[index]);
       stopped[index] = true;
-      onStop(index, result[index], holds[index]);
+      onStop(index, result[index]);
       if (stopped.every(Boolean)) onDone(result);
     }, holds[index] && current[index] ? 260 + index * 120 : STOP_DELAYS[index]));
   });
