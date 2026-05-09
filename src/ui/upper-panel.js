@@ -5,48 +5,59 @@ function smallFace(character) {
 }
 
 export function renderUpperPanel() {
-  const moek = getCharacter('moek');
-  const high = getCharactersByTier('high').slice(0, 4);
-  const mid = getCharactersByTier('mid').slice(0, 4);
-  const low = getCharactersByTier('low').slice(0, 4);
-  const left = [moek, ...high.slice(0, 2), ...mid.slice(0, 2)];
-  const right = [...high.slice(2), ...mid.slice(2), ...low.slice(0, 1)];
+  const stich    = getCharacter('stich');
+  const bella    = getCharacter('bella');
+  const moek     = getCharacter('moek');
+  const high     = getCharactersByTier('high');
+  const mid      = getCharactersByTier('mid');
+  const loek     = getCharacter('loek');
+
+  const left  = [stich, bella, moek, high[0], high[1]];
+  const right = [high[2], ...mid, loek];
+
+  function prizeLabel(c) {
+    if (c.tier === 'jackpot')  return '200';
+    if (c.tier === 'jackpot2') return '100';
+    if (c.tier === 'krisKras') return '20';
+    if (c.tier === 'high')     return '50 / 10';
+    if (c.tier === 'mid')      return '20 / 5';
+    return '8 / 0-4';
+  }
 
   return `
     <section class="upper-panel" id="upperPanel">
       <div class="price-board price-board-left">
         <div class="price-title">PRIJZEN</div>
-        ${left.map((character) => `
+        ${left.map((c) => `
           <div class="price-row">
-            ${smallFace(character)}
-            <span>${character.name}</span>
-            <b>${character.tier === 'jackpot' ? '200' : character.tier === 'high' ? '50 / 10' : '20 / 5'}</b>
+            ${smallFace(c)}
+            <span>${c.name}</span>
+            <b>${prizeLabel(c)}</b>
           </div>
         `).join('')}
       </div>
 
       <div class="club-meter-ring" id="clubRing">
-        ${Array.from({ length: 18 }, (_, index) => `<span class="ring-light ring-light-${index}"></span>`).join('')}
+        ${Array.from({ length: 18 }, (_, i) => `<span class="ring-light ring-light-${i}"></span>`).join('')}
         <div class="club-meter-core">
-          <span class="club-label">CLUB METER</span>
+          <span class="club-label">WINBANK</span>
           <span class="club-value led-display" id="clubMeterDisplay">000</span>
           <span class="club-max">MAX 200</span>
           <div class="feature-grid" id="featureGrid">
-            ${Array.from({ length: 9 }, (_, index) => `<span class="feature-dot" data-dot="${index}"></span>`).join('')}
+            ${Array.from({ length: 9 }, (_, i) => `<span class="feature-dot" data-dot="${i}"></span>`).join('')}
           </div>
         </div>
       </div>
 
       <div class="price-board price-board-right">
         <div class="price-title">KRIS-KRAS</div>
-        ${right.map((character) => `
+        ${right.map((c) => `
           <div class="price-row">
-            ${smallFace(character)}
-            <span>${character.name}</span>
-            <b>${character.tier === 'high' ? '50 / 10' : character.tier === 'mid' ? '20 / 5' : '8'}</b>
+            ${smallFace(c)}
+            <span>${c.name}</span>
+            <b>${prizeLabel(c)}</b>
           </div>
         `).join('')}
-        <div class="price-row joker-row"><span class="joker-token">?</span><span>Mystery</span><b>8-200</b></div>
       </div>
     </section>
   `;

@@ -1,21 +1,14 @@
 import { CHARACTERS } from './characters.js';
 
 export const TIERS = {
-  jackpot: { label: 'JACKPOT', threeOfKind: 200, twoOfKind: null, weight: 1 },
-  high: { label: 'HIGH', threeOfKind: 50, twoOfKind: 10, weight: 4 },
-  mid: { label: 'MID', threeOfKind: 20, twoOfKind: 5, weight: 7 },
-  low: { label: 'LOW', threeOfKind: 8, twoOfKind: 2, weight: 10 },
-};
-
-export const JOKER = {
-  id: 'joker',
-  type: 'joker',
-  name: 'Criss-Cross',
-  tier: 'joker',
-  symbol: '?',
-  weight: 6,
-  mysteryMin: 8,
-  mysteryMax: 200,
+  jackpot:  { label: 'JACKPOT',    threeOfKind: 200, twoOfKind: null, weight: 1 },
+  jackpot2: { label: '2e JACKPOT', threeOfKind: 100, twoOfKind: null, weight: 2 },
+  krisKras: { label: 'KRIS-KRAS',  threeOfKind: 20,  twoOfKind: null, weight: 3 },
+  high:     { label: 'HIGH',       threeOfKind: 50,  twoOfKind: 10,   weight: 4 },
+  mid:      { label: 'MID',        threeOfKind: 20,  twoOfKind: 5,    weight: 6 },
+  bes:      { label: 'BES',        threeOfKind: 8,   twoOfKind: null, weight: 8 },
+  low:      { label: 'LOW',        threeOfKind: 8,   twoOfKind: 2,    weight: 8 },
+  filler:   { label: '',           threeOfKind: 4,   twoOfKind: null, weight: 10 },
 };
 
 let pool;
@@ -23,146 +16,81 @@ let pool;
 export function buildSymbolPool() {
   if (pool) return pool;
   pool = [];
-  CHARACTERS.forEach((character) => {
-    for (let index = 0; index < TIERS[character.tier].weight; index += 1) {
-      pool.push({ type: 'character', ...character });
+  CHARACTERS.forEach((c) => {
+    for (let i = 0; i < TIERS[c.tier].weight; i++) {
+      pool.push({ type: 'character', ...c });
     }
   });
-  for (let index = 0; index < JOKER.weight; index += 1) {
-    pool.push({ ...JOKER });
-  }
   return pool;
 }
 
-export function cloneSymbol(symbol) {
-  return { ...symbol };
-}
+export function cloneSymbol(s) { return { ...s }; }
 
 export function randomSymbol() {
   const symbols = buildSymbolPool();
   return cloneSymbol(symbols[Math.floor(Math.random() * symbols.length)]);
 }
 
-export function generateMysteryPrize() {
-  return JOKER.mysteryMin + Math.floor(Math.random() * (JOKER.mysteryMax - JOKER.mysteryMin + 1));
-}
-
 function sameCharacter(symbols) {
-  return symbols.every((symbol) => symbol.type === 'character' && symbol.id === symbols[0].id);
+  return symbols.every((s) => s.type === 'character' && s.id === symbols[0].id);
 }
 
 function countById(symbols) {
-  return symbols.reduce((counts, symbol) => {
-    if (symbol.type === 'character') counts[symbol.id] = (counts[symbol.id] || 0) + 1;
+  return symbols.reduce((counts, s) => {
+    if (s.type === 'character') counts[s.id] = (counts[s.id] || 0) + 1;
     return counts;
   }, {});
 }
 
-export function evaluateBaseWin(symbols, mysteryAmount = generateMysteryPrize()) {
+export function evaluateBaseWin(symbols) {
   if (!symbols || symbols.length !== 3) return null;
-  const jokerCount = symbols.filter((symbol) => symbol.type === 'joker').length;
 
-  if (sameCharacter(symbols) && symbols[0].id === 'moek') {
-    return {
-      kind: 'jackpot',
-      title: 'JACKPOT! 3x MOEK!',
-      amount: 200,
-      symbols,
-      forceJackpot: true,
-      canGamble: false,
-    };
+  if (sameCharacter(symbols) && symbols[0].tier === 'jackpot') {
+    return { kind: 'jackpot', title: '3x STICH! JACKPOT!', amount: 200, symbol: symbols[0], symbols };
   }
 
-  if (jokerCount > 0) {
-    return {
-      kind: 'mystery',
-      title: 'CRISS-CROSS MYSTERY!',
-      amount: mysteryAmount,
-      symbols,
-      canGamble: true,
-    };
+  if (sameCharacter(symbols) && symbols[0].tier === 'jackpot2') {
+    return { kind: 'jackpot2', title: '3x BELLA! 2e JACKPOT!', amount: 100, symbol: symbols[0], symbols };
   }
 
   if (sameCharacter(symbols)) {
     const tier = TIERS[symbols[0].tier];
-    return {
-      kind: 'three',
-      title: `3x ${symbols[0].name}`,
-      amount: tier.threeOfKind,
-      symbol: symbols[0],
-      symbols,
-      canGamble: true,
-    };
+    return { kind: 'three', title: `3x ${symbols[0].name}`, amount: tier.threeOfKind, symbol: symbols[0], symbols };
   }
 
   const counts = countById(symbols);
   const pairId = Object.keys(counts).find((id) => counts[id] === 2);
   if (pairId) {
-    const symbol = symbols.find((item) => item.id === pairId);
+    const symbol = symbols.find((s) => s.id === pairId);
     const tier = TIERS[symbol.tier];
     if (tier.twoOfKind) {
-      return {
-        kind: 'two',
-        title: `2x ${symbol.name}`,
-        amount: tier.twoOfKind,
-        symbol,
-        symbols,
-        canGamble: true,
-      };
+      return { kind: 'two', title: `2x ${symbol.name}`, amount: tier.twoOfKind, symbol, symbols };
     }
   }
 
   return null;
 }
 
-export function evaluateFeatureWin(symbols, mysteryAmount = generateMysteryPrize()) {
+// In feature/bonus mode: bes/low/filler act as wild
+export function evaluateFeatureWin(symbols) {
   if (!symbols || symbols.length !== 3) return null;
-  if (symbols.some((symbol) => symbol.type === 'joker')) {
-    return {
-      kind: 'mystery',
-      title: 'FEATURE MYSTERY',
-      amount: Math.min(200, mysteryAmount),
-      symbols,
-      canGamble: false,
-    };
-  }
 
-  const nonWild = symbols.filter((symbol) => symbol.tier !== 'low');
+  const WILD_TIERS = new Set(['bes', 'low', 'filler']);
+  const nonWild = symbols.filter((s) => !WILD_TIERS.has(s.tier));
   const wildCount = symbols.length - nonWild.length;
+
   if (nonWild.length === 0) {
-    return {
-      kind: 'feature-wild',
-      title: 'CRISS-CROSS FEATURE',
-      amount: 16,
-      symbols,
-      canGamble: false,
-    };
+    return { kind: 'feature-wild', title: 'KRIS-KRAS BONUS', amount: 16, symbols };
   }
 
   const target = nonWild[0];
-  const allMatch = nonWild.every((symbol) => symbol.id === target.id);
-  if (!allMatch || target.tier === 'jackpot') return null;
+  const allMatch = nonWild.every((s) => s.id === target.id);
+  if (!allMatch || target.tier === 'jackpot' || target.tier === 'jackpot2') return null;
 
-  if (target.tier === 'high' && nonWild.length + wildCount >= 3) {
-    return {
-      kind: 'feature-three',
-      title: `FEATURE ${target.name}`,
-      amount: 50,
-      symbol: target,
-      symbols,
-      canGamble: false,
-    };
-  }
-
-  if (target.tier === 'mid' && nonWild.length + wildCount >= 3) {
-    return {
-      kind: 'feature-three',
-      title: `FEATURE ${target.name}`,
-      amount: 20,
-      symbol: target,
-      symbols,
-      canGamble: false,
-    };
+  if (nonWild.length + wildCount >= 3) {
+    const amounts = { krisKras: 20, high: 50, mid: 20 };
+    const amount = amounts[target.tier] ?? 8;
+    return { kind: 'feature-three', title: `BONUS ${target.name}`, amount, symbol: target, symbols };
   }
 
   return null;

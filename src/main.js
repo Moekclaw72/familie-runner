@@ -1,10 +1,9 @@
 import { CHARACTERS, getCharacter, getCharactersByTier } from './data/characters.js';
-import { JOKER, randomSymbol } from './data/symbols.js';
+import { randomSymbol } from './data/symbols.js';
 import { state, setState, patchState, setMessage, addClub, spendClub, spendCredit, resetState } from './game/state.js';
 import { initAudio, isMuted, setMuted, sounds, startHum } from './game/audio.js';
 import { buildSpinResult, spinReels } from './game/reels.js';
-import { evaluateSpin, holdMaskForWin, labelForSymbols } from './game/engine.js';
-import { flipCoin, doublePrize } from './game/gamble.js';
+import { evaluateSpin, holdMaskForWin } from './game/engine.js';
 import { FEATURE_COST, canStartFeature } from './game/feature.js';
 import { renderUpperPanel, pulseFeatureLights, setClubRingActive } from './ui/upper-panel.js';
 import { renderReelsPanel, setAllHolds, setReelSpinning, setWinLine, updateReel } from './ui/reels-ui.js';
@@ -13,15 +12,11 @@ import { animateMeter, updateMeter } from './ui/meters.js';
 import {
   closePopup,
   renderPopupRoot,
+  showBesBonus,
   showBonusPopup,
-  showCoinFlip,
-  showGambleResult,
   showIntro,
   showJackpotPopup,
-  showLoseToast,
-  showMysteryPopup,
   showPrizeToast,
-  showWinPopup,
 } from './ui/popups.js';
 
 const app = document.getElementById('app');
@@ -49,7 +44,7 @@ function renderApp() {
   app.innerHTML = `
     <main class="cabinet" id="cabinet">
       <header class="marquee">
-        <div class="title">FAMILIE CLUB 2000</div>
+        <div class="title">FAMILIE RUNNER</div>
         <div class="title-sub">FAMILIE ARCADE - GEEN ECHT GELD</div>
       </header>
       ${renderUpperPanel()}
@@ -65,10 +60,11 @@ function renderDebugPanel() {
   return `
     <aside class="debug-panel ${state.debug ? 'show' : ''}" id="debugPanel">
       <strong>DEBUG</strong>
-      <button data-debug="moek" type="button">Force 3x Moek</button>
+      <button data-debug="stich" type="button">Force 3x Stich (200)</button>
+      <button data-debug="bella" type="button">Force 3x Bella (100)</button>
       <button data-debug="high" type="button">Force High win</button>
-      <button data-debug="joker" type="button">Force Joker</button>
-      <button data-debug="club" type="button">Geef 100 Club punten</button>
+      <button data-debug="bes" type="button">Force Bes op rol 1 (0/4)</button>
+      <button data-debug="club" type="button">+100 Winbank</button>
       <button data-debug="reset" type="button">Reset game</button>
     </aside>
   `;
@@ -102,8 +98,6 @@ function bindEvents() {
 function handleAction(action) {
   if (action === 'start') startBaseSpin();
   if (action === 'feature') startFeatureSpin();
-  if (action === 'collect') collectPending();
-  if (action === 'kop' || action === 'munt') chooseGamble(action);
   if (action === 'mute') {
     const next = !isMuted();
     setMuted(next);
@@ -113,9 +107,9 @@ function handleAction(action) {
 }
 
 function startBaseSpin() {
-  if (state.mode !== 'idle' || state.pendingWin) return;
+  if (state.mode !== 'idle') return;
   if (!spendCredit(1)) {
-    setMessage('Geen vrije credits meer');
+    setMessage('Geen credits meer');
     updateEverything();
     return;
   }
@@ -124,11 +118,11 @@ function startBaseSpin() {
 }
 
 function startFeatureSpin() {
-  if (state.mode !== 'idle' || state.pendingWin || !canStartFeature(state.club)) return;
+  if (state.mode !== 'idle' || !canStartFeature(state.club)) return;
   spendClub(FEATURE_COST);
   sounds.feature();
   pulseFeatureLights('feature');
-  setMessage('FEATURE: low tier telt als criss-cross');
+  setMessage('BONUSSPEL: lage symbolen zijn wild');
   beginSpin({ feature: true, holds: [false, false, false] });
 }
 
@@ -192,103 +186,64 @@ function finishSpin(symbols, feature) {
   if (!win) {
     setWinLine('miss');
     sounds.lose();
-    setMessage(feature ? 'Geen feature prijs deze ronde' : 'Helaas, de kast had andere plannen.');
+    setMessage(feature ? 'Geen bonus' : 'Geen prijs');
     updateEverything();
-    maybeBonus();
+    const gotBes = checkBesBonus(symbols);
+    if (!gotBes) maybeBonus();
     return;
   }
 
   setWinLine('hit');
+
   if (feature) {
     addClub(win.amount);
     sounds.win();
     pulseFeatureLights('feature');
-    setMessage(`${win.title}: ${win.amount} punten naar Club Meter`);
+    setMessage(`${win.title}: +${win.amount} naar Winbank`);
     updateEverything();
     showPrizeToast(win.title, win.symbols, win.amount);
     return;
   }
 
-  if (win.kind === 'jackpot') {
+  if (win.kind === 'jackpot' || win.kind === 'jackpot2') {
     sounds.jackpot();
-    setState('club', 200);
-    setMessage('JACKPOT! Club Meter naar 200');
+    addClub(win.amount);
+    setMessage(`${win.title} naar Winbank!`);
     updateEverything();
     document.getElementById('cabinet')?.classList.add('jackpot-shake');
     window.setTimeout(() => document.getElementById('cabinet')?.classList.remove('jackpot-shake'), 1200);
     showJackpotPopup(win, () => {
       closePopup();
-      setMessage('Jackpot verzameld in de Club Meter');
+      setMessage('Jackpot verzameld in Winbank');
       updateEverything();
     });
     return;
   }
 
-  patchState({ pendingWin: win, mode: 'gambling' });
-  if (win.kind === 'mystery') {
-    sounds.mystery();
-    showMysteryPopup(win, () => showGamblePrompt(win));
-  } else {
-    sounds.win();
-    showGamblePrompt(win);
-  }
-  setMessage(`${win.title}: ${win.amount} punten`);
+  // Regular win: direct to winbank, show brief toast
+  const before = state.club;
+  addClub(win.amount);
+  sounds.win();
+  setMessage(`${win.title}: +${win.amount} naar Winbank`);
   updateEverything();
+  animateMeter('clubMeterDisplay', before, state.club);
+  showPrizeToast(win.title, win.symbols, win.amount);
 }
 
-function showGamblePrompt(win) {
-  patchState({ pendingWin: win, mode: 'gambling' });
-  showWinPopup(win, (choice) => {
-    if (choice === 'collect') collectPending();
-    else chooseGamble(choice);
-  });
-  updateEverything();
-}
-
-function chooseGamble(choice) {
-  if (state.mode !== 'gambling' || !state.pendingWin) return;
-  const currentWin = state.pendingWin;
-  showCoinFlip({ choice, amount: currentWin.amount }, () => {
-    const result = flipCoin(choice);
-    sounds.flip();
-    if (result.won) {
-      const amount = doublePrize(currentWin.amount);
-      const updatedWin = { ...currentWin, amount };
-      patchState({ pendingWin: updatedWin });
-      sounds.win();
-      showGambleResult(result, amount, () => {
-        if (amount >= 200) collectPending();
-        else showGamblePrompt(updatedWin);
-      });
-      setMessage(`Goed! Prijs verdubbeld naar ${amount}`);
-    } else {
-      patchState({ pendingWin: null, mode: 'idle' });
-      sounds.lose();
-      showGambleResult(result, 0, () => {
-        closePopup();
-        updateEverything();
-      });
-      setMessage('Helaas, munt viel verkeerd.');
-    }
-    updateEverything();
-  });
-}
-
-function collectPending() {
-  if (!state.pendingWin) return;
-  const amount = state.pendingWin.amount;
-  const from = state.club;
-  addClub(amount);
+// 0/4 mechanic: loek (bes) on left reel = 25% chance of 4 free credits
+function checkBesBonus(symbols) {
+  if (symbols[0]?.id !== 'loek') return false;
+  if (Math.random() >= 0.25) return false;
+  patchState({ credit: state.credit + 4 });
   sounds.collect();
-  patchState({ pendingWin: null, mode: 'idle' });
-  closePopup();
-  setMessage('Prijs naar Club Meter');
-  updateEverything();
-  animateMeter('clubMeterDisplay', from, state.club);
+  setMessage('0 OF 4! LOEK GEEFT 4 GRATIS CREDITS!');
+  updateMeter('creditDisplay', state.credit);
+  showBesBonus(() => setMessage('Druk op START voor een draai'));
+  return true;
 }
 
 function toggleHold(index) {
-  if (state.mode !== 'idle' || state.pendingWin || !state.reels[index]) return;
+  if (state.mode !== 'idle' || !state.reels[index]) return;
   const holds = [...state.holds];
   holds[index] = !holds[index];
   patchState({ holds });
@@ -297,38 +252,37 @@ function toggleHold(index) {
 }
 
 function maybeBonus() {
-  if (Math.random() > 0.08) {
-    showLoseToast();
-    return;
-  }
+  if (Math.random() > 0.08) return;
   setState('bonus', state.bonus + 1);
   sounds.dogBonus();
   updateEverything();
-  showBonusPopup(() => setMessage('Bonus voorbij, START staat klaar'));
+  showBonusPopup(() => setMessage('Druk op START voor een draai'));
 }
 
 function handleDebug(action) {
-  if (action === 'moek') {
-    const moek = { type: 'character', ...getCharacter('moek') };
-    setState('forcedResult', [moek, moek, moek]);
-    setMessage('Debug: volgende draai is 3x Moek');
+  if (action === 'stich') {
+    const s = { type: 'character', ...getCharacter('stich') };
+    setState('forcedResult', [s, s, s]);
+    setMessage('Debug: 3x Stich (jackpot 200)');
+  }
+  if (action === 'bella') {
+    const s = { type: 'character', ...getCharacter('bella') };
+    setState('forcedResult', [s, s, s]);
+    setMessage('Debug: 3x Bella (100)');
   }
   if (action === 'high') {
-    const high = { type: 'character', ...getCharactersByTier('high')[0] };
-    setState('forcedResult', [high, high, high]);
-    setMessage('Debug: volgende draai is high win');
+    const s = { type: 'character', ...getCharactersByTier('high')[0] };
+    setState('forcedResult', [s, s, s]);
+    setMessage('Debug: High win');
   }
-  if (action === 'joker') {
-    setState('forcedResult', [
-      { type: 'character', ...getCharactersByTier('mid')[0] },
-      { ...JOKER },
-      { type: 'character', ...getCharactersByTier('high')[0] },
-    ]);
-    setMessage('Debug: volgende draai heeft Joker');
+  if (action === 'bes') {
+    const loek = { type: 'character', ...getCharacter('loek') };
+    setState('forcedResult', [loek, randomSymbol(), randomSymbol()]);
+    setMessage('Debug: Bes op rol 1 (0/4 kans)');
   }
   if (action === 'club') {
     addClub(100);
-    setMessage('Debug: 100 Club punten toegevoegd');
+    setMessage('Debug: +100 Winbank');
   }
   if (action === 'reset') {
     resetState();
@@ -346,12 +300,12 @@ function updateEverything() {
   updateMeter('bonusDisplay', state.bonus);
   updateMeter('clubMeterDisplay', state.club);
   updateStatus(state.lastMessage);
-  setAllHolds(state.holds, state.mode !== 'idle' || Boolean(state.pendingWin));
+  setAllHolds(state.holds, state.mode !== 'idle');
   setControlState(state);
   document.getElementById('debugPanel')?.classList.toggle('show', state.debug);
 }
 
-console.log(`Familie Club 2000 boot: ${CHARACTERS.length} familiebeelden geladen`);
+console.log(`Familie Runner boot: ${CHARACTERS.length} familiebeelden geladen`);
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', boot);
