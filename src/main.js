@@ -261,8 +261,9 @@ function checkBesBonus(symbols) {
 
 function toggleHold(index) {
   if (state.mode !== 'idle' || !state.reels[index]) return;
+  if (state.holds[index]) return; // eenmaal ingedrukt = niet meer terug
   const holds = [...state.holds];
-  holds[index] = !holds[index];
+  holds[index] = true;
   patchState({ holds });
   sounds.click();
   updateEverything();
